@@ -1,16 +1,16 @@
 # ---- Stage 1: Build ----
+# ---- Stage 1: Build ----
 FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy dependency definitions first for layer caching
+# Accept the build-arg and expose it to Vite during build
+ARG API_URL=http://localhost:3000
+ENV VITE_API_URL=$API_URL
+
 COPY package*.json ./
 RUN npm ci
-
-# Copy the rest of the frontend source files
 COPY . .
-
-# Run TypeScript check and Vite build (outputs to /app/dist)
 RUN npm run build
 
 

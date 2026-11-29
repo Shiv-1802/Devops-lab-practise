@@ -1,108 +1,48 @@
-name: Notes App CI/CD
-
+name: CI
 on:
   push:
-    branches: [ main, master ]
   pull_request:
-    branches: [ main, master ]
-
-env:
-  NODE_VERSION: '20'
 
 jobs:
-  # 1. Backend Lint, Unit & Integration Tests
-  backend-ci:
-    name: Backend CI
+  backend:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ./backend
-
+        working-directory: backend
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
+          node-version: 20
+          cache: npm
           cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:int
+      - run: npm run build
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run ESLint
-        run: npm run lint
-
-      - name: Run unit tests
-        run: npm test
-
-      - name: Run integration tests
-        run: npm run test:int
-
-      - name: Build TypeScript
-        run: npm run build
-
-  # 2. Frontend Lint, Tests & Production Build
-  frontend-ci:
-    name: Frontend CI
+  frontend:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ./frontend
-
+        working-directory: frontend
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
+          node-version: 20
+          cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --passWithNoTests
+      - run: npm run build
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run ESLint
-        run: npm run lint
-
-      - name: Run tests
-        run: npm test -- --passWithNoTests
-
-
-      - name: Build production bundle
-        run: npm run build
-
-  # 3. Build Docker Images (runs only if both CI jobs pass)
-  docker-build:
-    name: Build Docker Images
-    needs: [ backend-ci, frontend-ci ]
+  docker:
+    needs: [backend, frontend]
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Backend Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./backend
-          push: false
-          tags: notes-backend:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build Frontend Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./frontend
-          push: false
-          tags: notes-frontend:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - uses: actions/checkout@v4
+      - run: docker build -t notes-backend:${{ github.sha }} ./backend
+      - run: docker build --build-arg API_URL=http://localhost:3000 -t notes-frontend:${{ github.sha }} ./frontend
